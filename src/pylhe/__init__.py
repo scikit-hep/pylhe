@@ -979,15 +979,15 @@ class LHEEvent:
                 label = f'<<table border="0" cellspacing="0" cellborder="0"><tr><td>{texlbl}</td></tr></table>>'
             self._graph.node(str(i), label=label, texlbl=texlbl)
         for i, p in enumerate(self.particles):
-            for mother_idx in self.mother_indices(p):
+            # A single mother is often written as mother1 == mother2, so draw each edge once.
+            for mother_idx in dict.fromkeys(self.mother_indices(p)):
                 self._graph.edge(str(mother_idx), str(i))
 
     def mother_indices(self, particle: LHEParticle) -> list[int]:
         """
         Return the positional indices of the particle's mothers in ``self.particles``.
 
-        The LHE ``mother1``/``mother2`` fields are 1-based; absent mothers (0) are dropped,
-        and equal non-zero mother indices (``mother1 == mother2``) are deduplicated.
+        The LHE ``mother1``/``mother2`` fields are 1-based; absent mothers (0) are dropped.
         """
         idxs = [particle.mother1 - 1, particle.mother2 - 1]
         out: list[int] = []
@@ -997,8 +997,7 @@ class LHEEvent:
             if idx >= len(self.particles):
                 err = f"Mother index {idx + 1} out of range for event with {len(self.particles)} particles."
                 raise IndexError(err)
-            if idx not in out:
-                out.append(idx)
+            out.append(idx)
         return out
 
     def mothers(self, particle: LHEParticle) -> list[LHEParticle]:
