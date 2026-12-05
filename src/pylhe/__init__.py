@@ -1201,17 +1201,22 @@ class LesHouchesEvents:
                     # We do not allow other xml tags before <header> or <init>
                     event, element = next(context)  # Get the first element in the file
                     # look for optional header first
-                    if event == "comment":
-                        # Here we extract e.g. the POWHEG run card stored in first <!-- ... --> comment block before the header
-                        lhef.comment = element.text.strip() if element.text else None
-                        event, element = next(
-                            context
-                        )  # Get the next element in the file after the comment
+                    while event == "comment":
+                        # Here we extract e.g. the POWHEG run card stored in first <!-- ... --> comment block before the header.
+                        # Any further comments before <header>/<init> are skipped.
+                        if lhef.comment is None:
+                            lhef.comment = (
+                                element.text.strip() if element.text else None
+                            )
+                        event, element = next(context)
                     if element.tag == "header" and event == "start":
                         lhef.header = LHEHeader._fromcontext(root, context)
                         event, element = next(
                             context
                         )  # Get the second element in the file
+                        # skip comments between </header> and <init>
+                        while event == "comment":
+                            event, element = next(context)
                     else:
                         lhef.header = None
                     if element.tag == "init" and event == "start":

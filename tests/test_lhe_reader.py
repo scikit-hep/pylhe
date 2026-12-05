@@ -614,3 +614,25 @@ def test_roundtrip_tolhe_emits_event_attributes_and_comments():
     assert out.startswith('<event npLO="-1" npNLO="1">')
     assert "# this is a comment line" in out
     assert "# another comment line" in out
+
+
+def test_read_lhe_xml_comments_around_header():
+    """XML comments before and after <header> are skipped; the first one is kept."""
+    lhef = pylhe.LHEFile.fromstring(
+        """<LesHouchesEvents version="3.0">
+<!-- run card -->
+<!-- second comment -->
+<header>
+</header>
+<!-- comment between header and init -->
+<init>
+   2212   2212  4.0000000e+03  4.0000000e+03    -1    -1  21100  21100    -4     1
+ 5.0109086e+01  8.9185414e-02  5.0109093e+01    66
+</init>
+</LesHouchesEvents>
+"""
+    )
+    assert lhef.comment == "run card"
+    assert lhef.header is not None
+    assert lhef.init.initInfo.beamA == 2212
+    assert len(lhef.init.procInfo) == 1
