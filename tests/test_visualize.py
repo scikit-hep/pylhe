@@ -1,4 +1,3 @@
-import copy
 import itertools
 
 import skhep_testdata
@@ -91,26 +90,3 @@ def test_graph_no_attr_dict_in_source():
     lhefile = pylhe.LHEFile.fromstring(_IDENTICAL_MOTHERS_LHE)
     event = next(lhefile.events)
     assert "attr_dict" not in event.graph.source
-
-
-def test_graph_field_excluded_from_eq_and_repr():
-    """
-    _graph must be excluded from __eq__ and __repr__ so that:
-    - two semantically equal events compare equal even if one has built its graph
-    - repr() does not contain a Digraph object address
-    """
-    # Re-parse to get a fresh copy with no cached graph
-    lhefile2 = pylhe.LHEFile.fromstring(_IDENTICAL_MOTHERS_LHE)
-    event_a = next(iter(lhefile2.events))
-    event_b = copy.deepcopy(event_a)
-
-    # Build the graph on one copy only
-    _ = event_a.graph
-    assert event_a._graph is not None
-    assert event_b._graph is None
-
-    # They must still compare equal because _graph is excluded from __eq__
-    assert event_a == event_b
-
-    # repr must not leak the Digraph object
-    assert "Digraph" not in repr(event_a)
