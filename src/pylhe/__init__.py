@@ -979,7 +979,8 @@ class LHEEvent:
                 label = f'<<table border="0" cellspacing="0" cellborder="0"><tr><td>{texlbl}</td></tr></table>>'
             self._graph.node(str(i), label=label, texlbl=texlbl)
         for i, p in enumerate(self.particles):
-            for mother_idx in self.mother_indices(p):
+            # A single mother is often written as mother1 == mother2, so draw each edge once.
+            for mother_idx in dict.fromkeys(self.mother_indices(p)):
                 self._graph.edge(str(mother_idx), str(i))
 
     def mother_indices(self, particle: LHEParticle) -> list[int]:
