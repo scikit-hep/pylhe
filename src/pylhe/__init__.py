@@ -810,8 +810,6 @@ class LHEEvent:
     """Event attributes not represented by dedicated fields"""
     optional: list[str] = field(default_factory=list)
     """Optional '#' comments stored in the event"""
-    _graph: graphviz.Digraph | None = field(default=None, repr=False, compare=False)
-    """Stores the graph representation of the event generated after first access of the property `lheevent.graph`"""
 
     def tolhe(self, lheformat: LHEXMLFormat = DEFAULT_FORMAT) -> str:
         """
@@ -950,7 +948,6 @@ class LHEEvent:
     def graph(self) -> graphviz.Digraph:
         """
         Get the `graphviz.Digraph` object.
-        The user now has full control ...
 
         E.g., see the source with my_LHEEvent_instance.graph.source.
 
@@ -958,15 +955,7 @@ class LHEEvent:
         `graphviz.Digraph.render` or `graphviz.Digraph.view` functions, e.g.:
         my_LHEEvent_instance.graph.render(filename="test", format="pdf", view=True, cleanup=True)
         """
-        if self._graph is None:
-            self._build_graph()
-        return self._graph
-
-    def _build_graph(self) -> None:
-        """
-        Navigate the particles in the event and produce a Digraph in the DOT language.
-        """
-        self._graph = graphviz.Digraph()
+        _graph = graphviz.Digraph()
         for i, p in enumerate(self.particles):
             iid = int(p.id)
             sid = str(iid)
@@ -977,10 +966,11 @@ class LHEEvent:
             except MatchingIDNotFound:
                 texlbl = sid
                 label = f'<<table border="0" cellspacing="0" cellborder="0"><tr><td>{texlbl}</td></tr></table>>'
-            self._graph.node(str(i), label=label, texlbl=texlbl)
+            _graph.node(str(i), label=label, texlbl=texlbl)
         for i, p in enumerate(self.particles):
             for mother_idx in self.mother_indices(p):
-                self._graph.edge(str(mother_idx), str(i))
+                _graph.edge(str(mother_idx), str(i))
+        return _graph
 
     def mother_indices(self, particle: LHEParticle) -> list[int]:
         """
