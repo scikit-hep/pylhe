@@ -778,7 +778,7 @@ class LHEInit:
                 if element.text is None:
                     err = "<init> block has no text."
                     raise ValueError(err)
-                data = element.text.split("\n")[1:-1]
+                data = element.text.strip().splitlines()
                 initInfo = LHEInitInfo.fromstring(data[0])
                 procInfo = [LHEProcInfo.fromstring(d) for d in data[1:]]
                 break
@@ -882,7 +882,7 @@ class LHEEvent:
                     err = "<event> block has no text."
                     raise ValueError(err)
 
-                data = element.text.strip().split("\n")
+                data = element.text.strip().splitlines()
                 eventdata_str, particles_str = data[0], data[1:]
 
                 eventinfo = LHEEventInfo.fromstring(eventdata_str)
