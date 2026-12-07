@@ -778,7 +778,7 @@ class LHEInit:
                 if element.text is None:
                     err = "<init> block has no text."
                     raise ValueError(err)
-                data = element.text.splitlines()[1:-1]
+                data = element.text.strip().splitlines()
                 initInfo = LHEInitInfo.fromstring(data[0])
                 procInfo = [LHEProcInfo.fromstring(d) for d in data[1:]]
                 break
