@@ -1,5 +1,12 @@
 """
 Python interface to read Les Houches Event (LHE) files.
+
+Important note: in the XML format, indentation of tags and information is allowed (but not required),
+but the key tags <LesHouchesEvents>, <header>, <init>, <event> (and their corresponding closing tags)
+must be alone on their respective line.
+
+Details on the event formats are provided on the
+`pylhe documentation pages <https://scikit-hep.org/pylhe/>`_.
 """
 
 from __future__ import annotations
@@ -85,7 +92,8 @@ class LHEVersion(enum.Enum):
     Selects the LHE XML version.
 
     Note:
-        Version 2 is not supported as of now since most attributes have been removed in Version 3, which is the present default.
+        Version 2 is not supported as of now since most attributes have been removed in Version 3,
+        which is the present default.
     """
 
     V1 = "1.0"  # Only comment, <header>, <init> and <event> blocks
