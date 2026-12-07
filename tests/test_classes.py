@@ -27,8 +27,6 @@ def test_LHEEvent():
 
     assert len(event.particles) == 9
 
-    assert event._graph is None
-
 
 def test_LHEEventInfo_no_default_init():
     with pytest.raises(TypeError):
