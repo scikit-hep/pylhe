@@ -1,5 +1,12 @@
 """
 Python interface to read Les Houches Event (LHE) files.
+
+Important note: in the XML format, indentation of tags and information is allowed (but not required),
+but the key tags <LesHouchesEvents>, <header>, <init>, <event> (and their corresponding closing tags)
+must be alone on their respective line.
+
+Details on the event formats are provided on the
+`pylhe documentation pages <https://scikit-hep.org/pylhe/>`_.
 """
 
 from __future__ import annotations
@@ -47,16 +54,20 @@ __all__ = [
     "LHEFile",
     "LHEGenerator",
     "LHEHDF5Format",
+    "LHEHDF5Version",
     "LHEHeader",
     "LHEInit",
     "LHEInitInfo",
+    "LHEInitRWGT",
     "LHEInitRWGTWeight",
     "LHEInitRWGTWeightGroup",
     "LHEOutputFormat",
     "LHEParticle",
     "LHEProcInfo",
+    "LHEVersion",
     "LHEWeightFormat",
     "LHEXMLFormat",
+    "LesHouchesEvents",
     "__version__",
     "to_awkward",
 ]
@@ -85,7 +96,8 @@ class LHEVersion(enum.Enum):
     Selects the LHE XML version.
 
     Note:
-        Version 2 is not supported as of now since most attributes have been removed in Version 3, which is the present default.
+        Version 2 is not supported as of now since most attributes have been removed in Version 3,
+        which is the present default.
     """
 
     V1 = "1.0"  # Only comment, <header>, <init> and <event> blocks
@@ -234,8 +246,8 @@ class LHEEventInfo:
         """
         values = string.split()
         return cls(
-            nparticles=int(float(values[0])),
-            pid=int(float(values[1])),
+            nparticles=int(values[0]),
+            pid=int(values[1]),
             weight=float(values[2]),
             scale=float(values[3]),
             aqed=float(values[4]),
@@ -283,12 +295,12 @@ class LHEParticle:
         """
         values = string.split()
         return cls(
-            id=int(float(values[0])),
-            status=int(float(values[1])),
-            mother1=int(float(values[2])),
-            mother2=int(float(values[3])),
-            color1=int(float(values[4])),
-            color2=int(float(values[5])),
+            id=int(values[0]),
+            status=int(values[1]),
+            mother1=int(values[2]),
+            mother2=int(values[3]),
+            color1=int(values[4]),
+            color2=int(values[5]),
             px=float(values[6]),
             py=float(values[7]),
             pz=float(values[8]),
@@ -379,16 +391,16 @@ class LHEInitInfo:
         """
         values = string.split()
         return cls(
-            beamA=int(float(values[0])),
-            beamB=int(float(values[1])),
+            beamA=int(values[0]),
+            beamB=int(values[1]),
             energyA=float(values[2]),
             energyB=float(values[3]),
-            PDFgroupA=int(float(values[4])),
-            PDFgroupB=int(float(values[5])),
-            PDFsetA=int(float(values[6])),
-            PDFsetB=int(float(values[7])),
-            weightingStrategy=int(float(values[8])),
-            numProcesses=int(float(values[9])),
+            PDFgroupA=int(values[4]),
+            PDFgroupB=int(values[5]),
+            PDFsetA=int(values[6]),
+            PDFsetB=int(values[7]),
+            weightingStrategy=int(values[8]),
+            numProcesses=int(values[9]),
         )
 
 
@@ -445,7 +457,7 @@ class LHEProcInfo:
             xSection=float(values[0]),
             error=float(values[1]),
             unitWeight=float(values[2]),
-            procId=int(float(values[3])),
+            procId=int(values[3]),
             npLO=None,
             npNLO=None,
         )
@@ -778,7 +790,7 @@ class LHEInit:
                 if element.text is None:
                     err = "<init> block has no text."
                     raise ValueError(err)
-                data = element.text.split("\n")[1:-1]
+                data = element.text.strip().splitlines()
                 initInfo = LHEInitInfo.fromstring(data[0])
                 procInfo = [LHEProcInfo.fromstring(d) for d in data[1:]]
                 break
@@ -810,8 +822,6 @@ class LHEEvent:
     """Event attributes not represented by dedicated fields"""
     optional: list[str] = field(default_factory=list)
     """Optional '#' comments stored in the event"""
-    _graph: graphviz.Digraph | None = field(default=None, repr=False, compare=False)
-    """Stores the graph representation of the event generated after first access of the property `lheevent.graph`"""
 
     def tolhe(self, lheformat: LHEXMLFormat = DEFAULT_FORMAT) -> str:
         """
@@ -882,7 +892,7 @@ class LHEEvent:
                     err = "<event> block has no text."
                     raise ValueError(err)
 
-                data = element.text.strip().split("\n")
+                data = element.text.strip().splitlines()
                 eventdata_str, particles_str = data[0], data[1:]
 
                 eventinfo = LHEEventInfo.fromstring(eventdata_str)
@@ -950,7 +960,6 @@ class LHEEvent:
     def graph(self) -> graphviz.Digraph:
         """
         Get the `graphviz.Digraph` object.
-        The user now has full control ...
 
         E.g., see the source with my_LHEEvent_instance.graph.source.
 
@@ -958,15 +967,7 @@ class LHEEvent:
         `graphviz.Digraph.render` or `graphviz.Digraph.view` functions, e.g.:
         my_LHEEvent_instance.graph.render(filename="test", format="pdf", view=True, cleanup=True)
         """
-        if self._graph is None:
-            self._build_graph()
-        return self._graph
-
-    def _build_graph(self) -> None:
-        """
-        Navigate the particles in the event and produce a Digraph in the DOT language.
-        """
-        self._graph = graphviz.Digraph()
+        _graph = graphviz.Digraph()
         for i, p in enumerate(self.particles):
             iid = int(p.id)
             sid = str(iid)
@@ -977,11 +978,11 @@ class LHEEvent:
             except MatchingIDNotFound:
                 texlbl = sid
                 label = f'<<table border="0" cellspacing="0" cellborder="0"><tr><td>{texlbl}</td></tr></table>>'
-            self._graph.node(str(i), label=label, texlbl=texlbl)
+            _graph.node(str(i), label=label, texlbl=texlbl)
         for i, p in enumerate(self.particles):
-            # A single mother is often written as mother1 == mother2, so draw each edge once.
             for mother_idx in dict.fromkeys(self.mother_indices(p)):
-                self._graph.edge(str(mother_idx), str(i))
+                _graph.edge(str(mother_idx), str(i))
+        return _graph
 
     def mother_indices(self, particle: LHEParticle) -> list[int]:
         """
