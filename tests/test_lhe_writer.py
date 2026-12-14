@@ -1,4 +1,6 @@
 import gzip
+import math
+from dataclasses import replace
 
 import pytest
 import skhep_testdata
@@ -65,15 +67,15 @@ def test_write_lhe_event():
 #aMCatNLO 1  6  2  0  0 0.00000000E+00 0.00000000E+00 9  0  0 0.10000000E+01 0.91292678E+00 0.10493312E+01 0.00000000E+00 0.00000000E+00
 #aMCatNLO 1  6  2  0  0 0.00000000E+00 0.00000000E+00 9  0  0 0.10000000E+01 0.91292678E+00 0.10493312E+01 0.00000000E+00 0.00000000E+00
 <rwgt>
- <wgt id='1001'> 5.0109000000e+01</wgt>
- <wgt id='1002'> 4.5746000000e+01</wgt>
- <wgt id='1003'> 5.2581000000e+01</wgt>
- <wgt id='1004'> 5.0109000000e+01</wgt>
- <wgt id='1005'> 4.5746000000e+01</wgt>
- <wgt id='1006'> 5.2581000000e+01</wgt>
- <wgt id='1007'> 5.0109000000e+01</wgt>
- <wgt id='1008'> 4.5746000000e+01</wgt>
- <wgt id='1009'> 5.2581000000e+01</wgt>
+ <wgt id='1001'>50.109</wgt>
+ <wgt id='1002'>45.746</wgt>
+ <wgt id='1003'>52.581</wgt>
+ <wgt id='1004'>50.109</wgt>
+ <wgt id='1005'>45.746</wgt>
+ <wgt id='1006'>52.581</wgt>
+ <wgt id='1007'>50.109</wgt>
+ <wgt id='1008'>45.746</wgt>
+ <wgt id='1009'>52.581</wgt>
 </rwgt>
 <scales muf='90.1' mur='90.2' mups='90.3' newscale='90.4'/>
 </event>"""
@@ -160,15 +162,15 @@ def test_write_lhe():
 #aMCatNLO 1  6  2  0  0 0.00000000E+00 0.00000000E+00 9  0  0 0.10000000E+01 0.91292678E+00 0.10493312E+01 0.00000000E+00 0.00000000E+00
 #aMCatNLO 1  6  2  0  0 0.00000000E+00 0.00000000E+00 9  0  0 0.10000000E+01 0.91292678E+00 0.10493312E+01 0.00000000E+00 0.00000000E+00
 <rwgt>
- <wgt id='1001'> 5.0109000000e+01</wgt>
- <wgt id='1002'> 4.5746000000e+01</wgt>
- <wgt id='1003'> 5.2581000000e+01</wgt>
- <wgt id='1004'> 5.0109000000e+01</wgt>
- <wgt id='1005'> 4.5746000000e+01</wgt>
- <wgt id='1006'> 5.2581000000e+01</wgt>
- <wgt id='1007'> 5.0109000000e+01</wgt>
- <wgt id='1008'> 4.5746000000e+01</wgt>
- <wgt id='1009'> 5.2581000000e+01</wgt>
+ <wgt id='1001'>50.109</wgt>
+ <wgt id='1002'>45.746</wgt>
+ <wgt id='1003'>52.581</wgt>
+ <wgt id='1004'>50.109</wgt>
+ <wgt id='1005'>45.746</wgt>
+ <wgt id='1006'>52.581</wgt>
+ <wgt id='1007'>50.109</wgt>
+ <wgt id='1008'>45.746</wgt>
+ <wgt id='1009'>52.581</wgt>
 </rwgt>
 <scales muf='90.1' mur='90.2' mups='90.3' newscale='90.4'/>
 </event>
@@ -193,15 +195,15 @@ def test_write_lhe():
 #aMCatNLO 1  6  2  0  0 0.00000000E+00 0.00000000E+00 9  0  0 0.10000000E+01 0.91292678E+00 0.10493312E+01 0.00000000E+00 0.00000000E+00
 #aMCatNLO 1  6  2  0  0 0.00000000E+00 0.00000000E+00 9  0  0 0.10000000E+01 0.91292678E+00 0.10493312E+01 0.00000000E+00 0.00000000E+00
 <weights>
- 5.0109000000e+01
- 4.5746000000e+01
- 5.2581000000e+01
- 5.0109000000e+01
- 4.5746000000e+01
- 5.2581000000e+01
- 5.0109000000e+01
- 4.5746000000e+01
- 5.2581000000e+01
+50.109
+45.746
+52.581
+50.109
+45.746
+52.581
+50.109
+45.746
+52.581
 </weights>
 <scales muf='90.1' mur='90.2' mups='90.3' newscale='90.4'/>
 </event>
@@ -369,20 +371,38 @@ def test_tofile_none_format_emits_no_weight_block(tmp_path):
 
 @pytest.mark.parametrize("lheformat", [pylhe.RWGT_FORMAT, pylhe.WEIGHTS_FORMAT])
 def test_write_lhe_weights_keep_precision(tmp_path, lheformat):
-    """
-    Test that the values in the <rwgt> and <weights> blocks are written with the
-    same precision as the event weight, so that writing and reading back keeps them.
-    """
-    out_path = tmp_path / "weights.lhe"
-
     file = pylhe.LHEFile.fromfile(TEST_FILE_LHE_RWGT_WGT)
     file.events = list(file.events)
+    out_path = tmp_path / "weights.lhe"
     file.tofile(out_path, lheformat=lheformat)
 
-    events_in = file.events
-    events_out = list(pylhe.LHEFile.fromfile(out_path).events)
-    assert len(events_out) == len(events_in)
-    for e_in, e_out in zip(events_in, events_out, strict=True):
-        assert list(e_out.weights.values()) == pytest.approx(
-            list(e_in.weights.values()), rel=1e-10
-        )
+    assert [e.weights for e in pylhe.LHEFile.fromfile(out_path).events] == [
+        e.weights for e in file.events
+    ]
+
+
+@pytest.mark.parametrize("lheformat", [pylhe.RWGT_FORMAT, pylhe.WEIGHTS_FORMAT])
+@pytest.mark.parametrize("value", [1.0000000000000002, -0.0, 5e-324, -1.5e250])
+def test_write_lhe_weights_round_trip_float(lheformat, value):
+    file = pylhe.LHEFile.fromfile(TEST_FILE_LHE_RWGT_WGT)
+    event = next(iter(file.events))
+    key = next(iter(event.weights))
+    event.weights[key] = value
+    file.events = [event]
+
+    result = pylhe.LHEFile.fromstring(file.tolhe(lheformat=lheformat))
+    restored = next(iter(result.events)).weights[key]
+    assert restored == value
+    assert math.copysign(1.0, restored) == math.copysign(1.0, value)
+
+
+@pytest.mark.parametrize(
+    ("lheformat", "expected"),
+    [
+        (pylhe.RWGT_FORMAT, "<wgt id='ct10'> 5.0119e+03</wgt>"),
+        (pylhe.WEIGHTS_FORMAT, "<weights>\n 5.0119e+03\n</weights>"),
+    ],
+)
+def test_write_lhe_weights_legacy_format(lheformat, expected):
+    event = next(iter(pylhe.LHEFile.fromfile(TEST_FILE_LHE_RWGT_WGT).events))
+    assert expected in event.tolhe(replace(lheformat, reweight="{weight:11.4e}"))

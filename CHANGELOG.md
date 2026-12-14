@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- LHE XML reweighting values in `<rwgt>` and `<weights>` now use compact
+  round-trip float formatting instead of fixed-width, five-significant-digit
+  scientific notation. The event header and particle formats are unchanged.
+  To restore the previous output, use `LHEXMLFormat(reweight="{weight:11.4e}")`
+  or set `reweight` on your existing XML format with `dataclasses.replace`.
+
 ## [2.1.0] - 2026-09-29
 
 ### Added
