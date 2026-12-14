@@ -25,10 +25,10 @@ contact:
   given-names: Alexander Puck
   orcid: "https://orcid.org/0000-0002-2484-1328"
 
-title: "pylhe: v2.1.0"
-version: 2.1.0
+title: "pylhe: v2.1.1"
+version: 2.1.1
 doi: 10.5281/zenodo.1217031
-repository-code: "https://github.com/scikit-hep/pylhe/releases/tag/v2.1.0"
+repository-code: "https://github.com/scikit-hep/pylhe/releases/tag/v2.1.1"
 
 preferred-citation:
   authors:
