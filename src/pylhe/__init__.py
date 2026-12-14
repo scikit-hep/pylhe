@@ -14,6 +14,7 @@ from __future__ import annotations
 import enum
 import gzip
 import io
+import math
 import os
 import warnings
 import xml.etree.ElementTree as ET
@@ -124,8 +125,28 @@ class LHEXMLFormat:
     particle: str = "{id:5d} {status:3d} {mother1:3d} {mother2:3d} {color1:3d} {color2:3d} {px: 15.8e} {py: 15.8e} {pz: 15.8e} {e: 15.8e} {m: 15.8e} {lifetime: 10.4e} {spin: 10.4e}"
     initinfo: str = " {beamA: 6d} {beamB: 6d} {energyA: 14.7e} {energyB: 14.7e} {PDFgroupA: 5d} {PDFgroupB: 5d} {PDFsetA: 5d} {PDFsetB: 5d} {weightingStrategy: 5d} {numProcesses: 5d}"
     procinfo: str = "{xSection: 14.7e} {error: 14.7e} {unitWeight: 14.7e} {procId: 5d}"
-    reweight: str = "{weight!s}"
-    """Format for values in <rwgt> or <weights>; by default floats round-trip without fixed-width padding."""
+    rwgt_weights: str = "{weight: .{precision}e}"
+    """Format for the values in <rwgt> and <weights>. ``precision`` is the smallest number of
+    decimals for which the value reads back unchanged, so the default writes e.g. `` 5.0109e+01``
+    without padding zeros. Use ``"{weight:11.4e}"`` for the previous fixed five significant digits."""
+
+
+def _round_trip_precision(value: float) -> int:
+    """Smallest number of decimals in scientific notation that reads back as ``value``."""
+    if not math.isfinite(value):
+        return 0
+    # repr() gives the shortest round-trip digits; start there and confirm.
+    mantissa = repr(abs(value)).lower().split("e")[0].replace(".", "")
+    precision = max(len(mantissa.strip("0")) - 1, 0)
+    while precision < 16 and float(f"{value:.{precision}e}") != value:
+        precision += 1
+    return precision
+
+
+def _format_rwgt_weight(lheformat: LHEXMLFormat, value: float) -> str:
+    return lheformat.rwgt_weights.format(
+        weight=value, precision=_round_trip_precision(value)
+    )
 
 
 class LHEHDF5Version(enum.Enum):
@@ -842,12 +863,12 @@ class LHEEvent:
                 if lheformat.weights is LHEWeightFormat.RWGT and self.weights:
                     sweights = "<rwgt>\n"
                     for k, v in self.weights.items():
-                        sweights += f" <wgt id='{k}'>{lheformat.reweight.format(weight=v)}</wgt>\n"
+                        sweights += f" <wgt id='{k}'>{_format_rwgt_weight(lheformat, v)}</wgt>\n"
                     sweights += "</rwgt>\n"
                 elif lheformat.weights is LHEWeightFormat.WEIGHTS and self.weights:
                     sweights = "<weights>\n"
                     for v in self.weights.values():
-                        sweights += lheformat.reweight.format(weight=v) + "\n"
+                        sweights += _format_rwgt_weight(lheformat, v) + "\n"
                     sweights += "</weights>\n"
 
                 if self.scales:
