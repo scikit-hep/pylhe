@@ -1087,15 +1087,20 @@ class LesHouchesEvents:
             if compact and self.header is not None
             else []
         )
+        expected_weights = set(weight_ids)
         for e in self.events:
             output_event = e
             if compact and e.weights:
                 # Compact weights have no IDs; readers assign them by header position.
-                ids = weight_ids[: len(e.weights)]
-                if e.weights.keys() != set(ids):
-                    err = "Compact event weights must match a prefix of the <initrwgt> weight IDs."
+                if (
+                    len(e.weights) != len(weight_ids)
+                    or e.weights.keys() != expected_weights
+                ):
+                    err = "Compact event weights must match all <initrwgt> weight IDs."
                     raise ValueError(err)
-                output_event = replace(e, weights={key: e.weights[key] for key in ids})
+                output_event = replace(
+                    e, weights={key: e.weights[key] for key in weight_ids}
+                )
             output_stream.write(output_event.tolhe(lheformat=lheformat) + "\n")
         output_stream.write("</LesHouchesEvents>")
         return output_stream
