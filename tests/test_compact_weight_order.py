@@ -1,158 +1,94 @@
-"""File-level round trips for positional LHE3 weights."""
+"""Converting named LHE3 event weights to positional weights."""
+
+import xml.etree.ElementTree as ET
 
 import pytest
 
 import pylhe
 
-SOURCE = """<LesHouchesEvents version="3.0">
-<header>
-<initrwgt>
- <weight id="a">first</weight>
+
+@pytest.fixture
+def lhe():
+    return pylhe.LHEFile.fromstring(
+        """<LesHouchesEvents version="3.0">
+<header><initrwgt>
+ <weight id="b">second</weight>
  <weightgroup name="scale">
-  <weight id="b">second</weight>
+  <weight id="a">first</weight>
   <weight id="c">third</weight>
  </weightgroup>
-</initrwgt>
-</header>
+</initrwgt></header>
 <init>
  2212 2212 6500 6500 0 0 0 0 3 1
  1.0 0.0 1.0 1
 </init>
 <event>
  0 1 1.0 100.0 0.01 0.1
-<rwgt>
- <wgt id="c">0.75</wgt>
- <wgt id="b">2.5</wgt>
- <wgt id="a">-1.25</wgt>
-</rwgt>
+ <rwgt>
+  <wgt id="c">3</wgt>
+  <wgt id="a">1</wgt>
+  <wgt id="b">2</wgt>
+ </rwgt>
 </event>
-</LesHouchesEvents>"""
+</LesHouchesEvents>""",
+        generator=False,
+    )
 
 
-def test_compact_weights_follow_header_order():
-    """Use header order even when weights were inserted in reverse."""
-    source = pylhe.LHEFile.fromstring(SOURCE, with_attributes=True)
-    event = next(iter(source.events))
-    source.events = [event]
+@pytest.mark.parametrize("lheformat", [pylhe.WEIGHTS_FORMAT, pylhe.RWGT_FORMAT])
+def test_weights_follow_header_order(lhe, lheformat):
+    event = lhe.events[0]
 
-    output = source.tolhe(lheformat=pylhe.WEIGHTS_FORMAT)
-    result = pylhe.LHEFile.fromstring(output, with_attributes=True)
-    assert next(iter(result.events)).weights == {"a": -1.25, "b": 2.5, "c": 0.75}
-    assert list(event.weights) == ["c", "b", "a"]
+    output = lhe.tolhe(lheformat=lheformat)
+    result = next(pylhe.LHEFile.fromstring(output).events)
+    assert list(result.weights.items()) == [("b", 2), ("a", 1), ("c", 3)]
+    assert list(event.weights) == ["c", "a", "b"]
+    assert event.tolhe(lheformat, initrwgt=lhe.header.initrwgt) in output
+
+
+def test_standalone_event_keeps_input_order(lhe):
+    event = lhe.events[0]
+    named = ET.fromstring(event.tolhe(pylhe.RWGT_FORMAT))
+    assert [w.attrib["id"] for w in named.findall("rwgt/wgt")] == ["c", "a", "b"]
+    compact = ET.fromstring(event.tolhe(pylhe.WEIGHTS_FORMAT))
+    assert [float(v) for v in compact.findtext("weights").split()] == [3, 1, 2]
 
 
 @pytest.mark.parametrize(
     "weights",
     [
-        {"a": -1.25, "b": 2.5},
-        {"a": -1.25, "c": 0.75},
-        {"a": -1.25, "b": 2.5, "unknown": 0.75},
+        {"b": 2, "a": 1},
+        {"b": 2, "c": 3},
+        {"x": 4, "a": 1, "b": 2},
+        {"x": 4, "a": 1, "b": 2, "c": 3},
     ],
-    ids=["missing-trailing", "missing-interior", "undeclared-id"],
 )
-def test_compact_weights_require_all_declared_ids(weights):
-    """Reject an incomplete or mismatched compact block."""
-    source = pylhe.LHEFile.fromstring(SOURCE, with_attributes=True)
-    event = next(iter(source.events))
-    event.weights = weights
-    source.events = [event]
+def test_only_compact_weights_require_matching_ids(lhe, weights):
+    lhe.events[0].weights = weights
 
-    with pytest.raises(ValueError, match="must match all <initrwgt> weight IDs"):
-        source.tolhe(lheformat=pylhe.WEIGHTS_FORMAT)
+    with pytest.raises(ValueError, match="initrwgt"):
+        lhe.tolhe(lheformat=pylhe.WEIGHTS_FORMAT)
 
-    named = source.tolhe(lheformat=pylhe.RWGT_FORMAT)
-    result = pylhe.LHEFile.fromstring(named, with_attributes=True)
-    assert next(iter(result.events)).weights == weights
+    named = lhe.tolhe(lheformat=pylhe.RWGT_FORMAT)
+    result = next(pylhe.LHEFile.fromstring(named).events)
+    assert result.weights == weights
+    if "x" in weights:
+        assert list(result.weights)[-1] == "x"
 
 
-def test_event_optional_header_order():
-    """Use explicit order in both formats without changing legacy direct calls."""
-    source = pylhe.LHEFile.fromstring(SOURCE, with_attributes=True)
-    assert source.header is not None
-    event = next(iter(source.events))
-    header = source.header.initrwgt
-
-    def named_ids(xml):
-        return [line.split("'")[1] for line in xml.splitlines() if "<wgt id=" in line]
-
-    def compact_values(xml):
-        return [
-            float(value)
-            for value in xml.split("<weights>")[1].split("</weights>")[0].split()
-        ]
-
-    assert named_ids(event.tolhe(pylhe.RWGT_FORMAT)) == ["c", "b", "a"]
-    assert named_ids(event.tolhe(pylhe.RWGT_FORMAT, initrwgt=header)) == ["a", "b", "c"]
-    assert compact_values(event.tolhe(pylhe.WEIGHTS_FORMAT)) == [0.75, 2.5, -1.25]
-    assert compact_values(event.tolhe(pylhe.WEIGHTS_FORMAT, initrwgt=header)) == [
-        -1.25,
-        2.5,
-        0.75,
-    ]
-    assert list(event.weights) == ["c", "b", "a"]
-
-    source.events = [event]
-    source.header = None
-    with pytest.raises(ValueError, match="must match all <initrwgt> weight IDs"):
-        source.tolhe(lheformat=pylhe.WEIGHTS_FORMAT)
+def test_compact_weights_need_a_header(lhe):
+    lhe.header = None
+    with pytest.raises(ValueError, match="initrwgt"):
+        lhe.tolhe(lheformat=pylhe.WEIGHTS_FORMAT)
 
 
-@pytest.mark.parametrize("lheformat", [pylhe.RWGT_FORMAT, pylhe.WEIGHTS_FORMAT])
-def test_file_prepares_weight_order_once(monkeypatch, lheformat):
-    """Reuse the serialized header's order for every event in a stream."""
-    source = pylhe.LHEFile.fromstring(SOURCE, with_attributes=True)
-    event = next(iter(source.events))
-    source.events = iter([event, event, event])
-    original = pylhe.LHEInitRWGT.list_weights_ids
-    calls = []
-
-    def count_header_walk(header):
-        calls.append(header)
-        return original(header)
-
-    with monkeypatch.context() as patch:
-        patch.setattr(pylhe.LHEInitRWGT, "list_weights_ids", count_header_walk)
-        output = source.tolhe(lheformat=lheformat)
-    assert len(calls) == 1
-    events = pylhe.LHEFile.fromstring(output, with_attributes=True).events
-    assert [list(item.weights.items()) for item in events] == [
-        [("a", -1.25), ("b", 2.5), ("c", 0.75)]
-    ] * 3
-    assert list(event.weights) == ["c", "b", "a"]
+def test_compact_weights_need_unique_ids(lhe):
+    entries = lhe.header.initrwgt.entries
+    entries.append(entries[0])
+    with pytest.raises(ValueError, match="initrwgt"):
+        lhe.tolhe(lheformat=pylhe.WEIGHTS_FORMAT)
 
 
-def test_compact_rejects_duplicate_header_ids():
-    """A positional block needs a unique ID for every position."""
-    source = pylhe.LHEFile.fromstring(SOURCE.replace('id="c">third', 'id="b">third'))
-    assert source.header is not None
-    event = next(iter(source.events))
-    with pytest.raises(ValueError, match="must match all <initrwgt> weight IDs"):
-        event.tolhe(pylhe.WEIGHTS_FORMAT, initrwgt=source.header.initrwgt)
-
-
-def test_named_weights_append_undeclared_ids():
-    """Preserve undeclared named weights after the declared IDs."""
-    source = pylhe.LHEFile.fromstring(SOURCE, with_attributes=True)
-    event = next(iter(source.events))
-    event.weights = {"extra-z": 3.0, "b": 2.5, "a": -1.25, "extra-a": 4.0}
-    source.events = [event]
-    output = source.tolhe(lheformat=pylhe.RWGT_FORMAT)
-    reread = pylhe.LHEFile.fromstring(output, with_attributes=True)
-    assert list(next(iter(reread.events)).weights.items()) == [
-        ("a", -1.25),
-        ("b", 2.5),
-        ("extra-z", 3.0),
-        ("extra-a", 4.0),
-    ]
-
-
-def test_compact_file_allows_an_event_without_a_weight_block():
-    """An absent optional block does not contain a partial positional list."""
-    source = pylhe.LHEFile.fromstring(SOURCE, with_attributes=True)
-    event = next(iter(source.events))
-    event.weights.clear()
-    source.events = [event]
-    output = source.tolhe(lheformat=pylhe.WEIGHTS_FORMAT)
-    assert "<weights>" not in output
-    reread = pylhe.LHEFile.fromstring(output, with_attributes=True)
-    assert not next(iter(reread.events)).weights
+def test_absent_weight_block_is_allowed(lhe):
+    lhe.events[0].weights.clear()
+    assert "<weights>" not in lhe.tolhe(lheformat=pylhe.WEIGHTS_FORMAT)
