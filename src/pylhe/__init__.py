@@ -824,12 +824,35 @@ class LHEEvent:
     optional: list[str] = field(default_factory=list)
     """Optional '#' comments stored in the event"""
 
-    def tolhe(self, lheformat: LHEXMLFormat = DEFAULT_FORMAT) -> str:
+    def _ordered_weights(
+        self, initrwgt: LHEInitRWGT | None, *, compact: bool = False
+    ) -> dict[str, float]:
+        if initrwgt is None:
+            return self.weights
+
+        ids = initrwgt.list_weights_ids()
+        ordered = {key: self.weights[key] for key in ids if key in self.weights}
+        if not compact:
+            # Named weights can include extra IDs. Append them in event order.
+            ordered.update(self.weights)
+        elif len(ordered) != len(ids) or len(ordered) != len(self.weights):
+            err = "Compact event weights must match all <initrwgt> weight IDs."
+            raise ValueError(err)
+        return ordered
+
+    def tolhe(
+        self,
+        lheformat: LHEXMLFormat = DEFAULT_FORMAT,
+        *,
+        initrwgt: LHEInitRWGT | None = None,
+    ) -> str:
         """
         Return the event as a string in LHE XML format.
 
         Args:
             lheformat (LHEXMLFormat): How to serialize the event, see the `LHEXMLFormat` class.
+            initrwgt: Write weights in header order if given, otherwise in event order.
+                Compact weights must match the header IDs exactly.
 
         Returns:
             str: The event as a string in LHE XML format.
@@ -840,12 +863,12 @@ class LHEEvent:
             case LHEVersion.V3:
                 if lheformat.weights is LHEWeightFormat.RWGT and self.weights:
                     sweights = "<rwgt>\n"
-                    for k, v in self.weights.items():
+                    for k, v in self._ordered_weights(initrwgt).items():
                         sweights += f" <wgt id='{k}'>{lheformat.rwgt_weights.format(weight=v)}</wgt>\n"
                     sweights += "</rwgt>\n"
                 elif lheformat.weights is LHEWeightFormat.WEIGHTS and self.weights:
                     sweights = "<weights>\n"
-                    for v in self.weights.values():
+                    for v in self._ordered_weights(initrwgt, compact=True).values():
                         sweights += f"{lheformat.rwgt_weights.format(weight=v)}\n"
                     sweights += "</weights>\n"
 
@@ -1078,8 +1101,10 @@ class LesHouchesEvents:
         if self.header is not None:
             output_stream.write(self.header.tolhe(lheformat=lheformat) + "\n")
         output_stream.write(self.init.tolhe(lheformat=lheformat) + "\n")
+        # A file without a header declares no IDs for positional weights.
+        initrwgt = self.header.initrwgt if self.header is not None else LHEInitRWGT()
         for e in self.events:
-            output_stream.write(e.tolhe(lheformat=lheformat) + "\n")
+            output_stream.write(e.tolhe(lheformat=lheformat, initrwgt=initrwgt) + "\n")
         output_stream.write("</LesHouchesEvents>")
         return output_stream
 
