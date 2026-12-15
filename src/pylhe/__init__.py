@@ -19,7 +19,7 @@ import warnings
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import (
     Any,
     BinaryIO,
@@ -1078,8 +1078,25 @@ class LesHouchesEvents:
         if self.header is not None:
             output_stream.write(self.header.tolhe(lheformat=lheformat) + "\n")
         output_stream.write(self.init.tolhe(lheformat=lheformat) + "\n")
+        compact = (
+            lheformat.version is LHEVersion.V3
+            and lheformat.weights is LHEWeightFormat.WEIGHTS
+        )
+        weight_ids = (
+            self.header.initrwgt.list_weights_ids()
+            if compact and self.header is not None
+            else []
+        )
         for e in self.events:
-            output_stream.write(e.tolhe(lheformat=lheformat) + "\n")
+            output_event = e
+            if compact and e.weights:
+                # Compact weights have no IDs; readers assign them by header position.
+                ids = weight_ids[: len(e.weights)]
+                if e.weights.keys() != set(ids):
+                    err = "Compact event weights must match a prefix of the <initrwgt> weight IDs."
+                    raise ValueError(err)
+                output_event = replace(e, weights={key: e.weights[key] for key in ids})
+            output_stream.write(output_event.tolhe(lheformat=lheformat) + "\n")
         output_stream.write("</LesHouchesEvents>")
         return output_stream
 
