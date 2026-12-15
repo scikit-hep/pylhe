@@ -838,34 +838,36 @@ class LHEEvent:
 
             initrwgt: Optional header defining the order of event weights.
                 Without it, weights are written in the event's existing order.
+                With it, compact weights must match all header IDs; named weights
+                not in the header are appended in event order.
 
         Returns:
             str: The event as a string in LHE XML format.
         """
+        weight_ids = None
+        if (
+            initrwgt is not None
+            and self.weights
+            and lheformat.version is LHEVersion.V3
+            and lheformat.weights is not LHEWeightFormat.NONE
+        ):
+            weight_ids = initrwgt.list_weights_ids()
+        return self._tolhe(lheformat, weight_ids)
+
+    def _tolhe(self, lheformat: LHEXMLFormat, weight_ids: list[str] | None) -> str:
         sweights = ""
         sscales = ""
         weights = self.weights
-        if (
-            weights
-            and initrwgt is not None
-            and lheformat.version is LHEVersion.V3
-            and lheformat.weights in (LHEWeightFormat.RWGT, LHEWeightFormat.WEIGHTS)
-        ):
-            ids = initrwgt.list_weights_ids()
-            expected = set(ids)
-            if lheformat.weights is LHEWeightFormat.WEIGHTS and (
-                len(weights) != len(ids) or weights.keys() != expected
-            ):
-                err = "Compact event weights must match all <initrwgt> weight IDs."
-                raise ValueError(err)
-            weights = {
-                **{key: self.weights[key] for key in ids if key in self.weights},
-                **{
-                    key: value
-                    for key, value in self.weights.items()
-                    if key not in expected
-                },
-            }
+        if weights and weight_ids is not None:
+            ordered = {key: weights[key] for key in weight_ids if key in weights}
+            if lheformat.weights is LHEWeightFormat.WEIGHTS:
+                if len(ordered) != len(weights) or len(ordered) != len(weight_ids):
+                    err = "Compact event weights must match all <initrwgt> weight IDs."
+                    raise ValueError(err)
+            else:
+                # Keep any undeclared IDs when names are written explicitly.
+                ordered.update(weights)
+            weights = ordered
         match lheformat.version:
             case LHEVersion.V3:
                 if lheformat.weights is LHEWeightFormat.RWGT and weights:
@@ -1108,12 +1110,19 @@ class LesHouchesEvents:
         if self.header is not None:
             output_stream.write(self.header.tolhe(lheformat=lheformat) + "\n")
         output_stream.write(self.init.tolhe(lheformat=lheformat) + "\n")
-        initrwgt = self.header.initrwgt if self.header is not None else None
-        if initrwgt is None and lheformat.weights is LHEWeightFormat.WEIGHTS:
-            # Standalone events may omit header context; a whole compact file may not.
-            initrwgt = LHEInitRWGT()
+        weight_ids = None
+        if (
+            lheformat.version is LHEVersion.V3
+            and lheformat.weights is not LHEWeightFormat.NONE
+        ):
+            initrwgt = self.header.initrwgt if self.header is not None else None
+            if initrwgt is not None:
+                weight_ids = initrwgt.list_weights_ids()
+            elif lheformat.weights is LHEWeightFormat.WEIGHTS:
+                # A compact file cannot label any values without a header.
+                weight_ids = []
         for e in self.events:
-            output_stream.write(e.tolhe(lheformat, initrwgt=initrwgt) + "\n")
+            output_stream.write(e._tolhe(lheformat, weight_ids) + "\n")
         output_stream.write("</LesHouchesEvents>")
         return output_stream
 
