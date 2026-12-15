@@ -825,18 +825,14 @@ class LHEEvent:
     """Optional '#' comments stored in the event"""
 
     def _ordered_weights(
-        self, initrwgt: LHEInitRWGT | None, weight_format: LHEWeightFormat
+        self, initrwgt: LHEInitRWGT | None, *, compact: bool = False
     ) -> dict[str, float]:
-        if (
-            initrwgt is None
-            or not self.weights
-            or weight_format is LHEWeightFormat.NONE
-        ):
+        if initrwgt is None:
             return self.weights
 
         ids = initrwgt.list_weights_ids()
         ordered = {key: self.weights[key] for key in ids if key in self.weights}
-        if weight_format is LHEWeightFormat.RWGT:
+        if not compact:
             # Named weights can include extra IDs. Append them in event order.
             ordered.update(self.weights)
         elif len(ordered) != len(ids) or len(ordered) != len(self.weights):
@@ -865,15 +861,14 @@ class LHEEvent:
         sscales = ""
         match lheformat.version:
             case LHEVersion.V3:
-                weights = self._ordered_weights(initrwgt, lheformat.weights)
-                if lheformat.weights is LHEWeightFormat.RWGT and weights:
+                if lheformat.weights is LHEWeightFormat.RWGT and self.weights:
                     sweights = "<rwgt>\n"
-                    for k, v in weights.items():
+                    for k, v in self._ordered_weights(initrwgt).items():
                         sweights += f" <wgt id='{k}'>{lheformat.rwgt_weights.format(weight=v)}</wgt>\n"
                     sweights += "</rwgt>\n"
-                elif lheformat.weights is LHEWeightFormat.WEIGHTS and weights:
+                elif lheformat.weights is LHEWeightFormat.WEIGHTS and self.weights:
                     sweights = "<weights>\n"
-                    for v in weights.values():
+                    for v in self._ordered_weights(initrwgt, compact=True).values():
                         sweights += f"{lheformat.rwgt_weights.format(weight=v)}\n"
                     sweights += "</weights>\n"
 
