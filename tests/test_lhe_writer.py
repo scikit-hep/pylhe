@@ -1,5 +1,6 @@
 import gzip
 
+import pytest
 import skhep_testdata
 
 import pylhe
@@ -364,3 +365,69 @@ def test_tofile_none_format_emits_no_weight_block(tmp_path):
     content = out_path.read_text()
     assert "<rwgt>" not in content
     assert "<weights>" not in content
+
+
+def _file_with_weights(weight_ids, weights):
+    """Return a file with one event that has the given weights, and weight_ids in the header."""
+    return pylhe.LHEFile(
+        init=pylhe.LHEInit(
+            initInfo=pylhe.LHEInitInfo(2212, 2212, 6500.0, 6500.0, 0, 0, 1, 1, 3, 0),
+            procInfo=[],
+            generators=[],
+        ),
+        header=pylhe.LHEHeader(
+            initrwgt=pylhe.LHEInitRWGT(
+                entries=[
+                    pylhe.LHEInitRWGTWeight(id=wid, name=wid) for wid in weight_ids
+                ]
+            )
+        ),
+        events=[
+            pylhe.LHEEvent(
+                eventinfo=pylhe.LHEEventInfo(0, 1, 1.0, 91.0, 0.0078, 0.118),
+                particles=[],
+                weights=weights,
+            )
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    "lheformat", [pylhe.RWGT_FORMAT, pylhe.WEIGHTS_FORMAT], ids=["rwgt", "weights"]
+)
+@pytest.mark.parametrize(
+    ("weight_ids", "weights"),
+    [
+        (["nominal", "up", "down"], {"nominal": 1.0, "up": 2.0, "down": 0.5}),
+        (["nominal", "up", "down"], {"up": 2.0, "down": 0.5, "nominal": 1.0}),
+        (["nominal", "up", "down"], {"up": 2.0, "nominal": 1.0}),
+        (["nominal", "nominal", "up"], {"nominal": 1.0, "up": 2.0}),
+    ],
+    ids=["same order", "other order", "last one left out", "duplicate id"],
+)
+def test_weights_keep_their_ids(lheformat, weight_ids, weights):
+    """
+    Test that every weight has the same id after writing and reading.
+    """
+    lhefile = _file_with_weights(weight_ids, weights)
+    read = pylhe.LHEFile.fromstring(lhefile.tolhe(lheformat), generator=False)
+    assert read.events[0].weights == weights
+
+
+@pytest.mark.parametrize(
+    ("weights", "match"),
+    [
+        ({"nominal": 1.0, "down": 0.5}, r"\['up'\] are missing"),
+        ({"nominal": 1.0, "other": 0.5}, r"\['other'\] are not declared"),
+    ],
+)
+def test_weights_block_without_matching_ids(weights, match):
+    """
+    Test that a <weights> block is not written if its values would get the wrong id.
+    """
+    lhefile = _file_with_weights(["nominal", "up", "down"], weights)
+    with pytest.raises(ValueError, match=match):
+        lhefile.tolhe(pylhe.WEIGHTS_FORMAT)
+    # The other formats have the ids or no weights
+    lhefile.tolhe(pylhe.RWGT_FORMAT)
+    lhefile.tolhe(pylhe.LHEXMLFormat(version=pylhe.LHEVersion.V1))

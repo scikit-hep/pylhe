@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `LHEXMLFormat.rwgt_weights` to set the precision of weights
+- `weight_ids` argument of `LHEEvent.tolhe` to set the order of the values in the `<weights>` block
+
+### Fixed
+
+- Write the values of the `<weights>` block in the order of `<initrwgt>`, so that they keep their ids
 
 ## [2.1.0] - 2026-09-29
 
