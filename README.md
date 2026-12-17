@@ -195,6 +195,7 @@ The preferred BibTeX entry for citation of `pylhe` is both the published paper a
 
 `pylhe` has been referenced in:
 
+* [Prospects for Higgs Pair Production at μμTRISTAN](https://inspirehep.net/literature/3243713) (2026)
 * [LHEREADER: simplified conversion from Les Houches event files to ROOT format](https://inspirehep.net/literature/3124696) (2026)
 * [Prompt diphoton production compared to measurements at 13 TeV in kT-factorization: A comparative analysis of unintegrated PDF models](https://inspirehep.net/literature/3081675) (2025)
 * [Flow Annealed Importance Sampling Bootstrap meets Differentiable Particle Physics](https://inspirehep.net/literature/2851739) (2024)
