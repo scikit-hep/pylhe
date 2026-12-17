@@ -12,6 +12,7 @@ Details on the event formats are provided on the
 from __future__ import annotations
 
 import enum
+import functools
 import gzip
 import io
 import os
@@ -27,7 +28,7 @@ from typing import (
     TextIO,
     TypeVar,
 )
-from xml.sax.saxutils import quoteattr
+from xml.sax.saxutils import escape, quoteattr
 
 import graphviz  # type: ignore[import-untyped]
 import h5py  # type: ignore[import-untyped]
@@ -196,6 +197,12 @@ def _open_xml_tag(tag: str, attributes: dict[str, str]) -> str:
     for k, v in attributes.items():
         attrs += f" {k}={quoteattr(v)}"
     return f"<{tag}{attrs}>"
+
+
+@functools.lru_cache(maxsize=4096)
+def _escape_id(weight_id: str) -> str:
+    """Escape a weight ID for a single-quoted attribute, cached as the IDs repeat in every event."""
+    return escape(weight_id, {"'": "&apos;"})
 
 
 def _copy_xml_element(element: ET.Element) -> ET.Element:
@@ -726,7 +733,7 @@ class LHEGenerator:
         match lheformat.version:
             case LHEVersion.V3:
                 opening_tag = _open_xml_tag("generator", self.attributes)
-                return f"{opening_tag}{self.description}</generator>"
+                return f"{opening_tag}{escape(self.description)}</generator>"
             case LHEVersion.V1:
                 return ""
 
@@ -841,7 +848,7 @@ class LHEEvent:
                 if lheformat.weights is LHEWeightFormat.RWGT and self.weights:
                     sweights = "<rwgt>\n"
                     for k, v in self.weights.items():
-                        sweights += f" <wgt id='{k}'>{lheformat.rwgt_weights.format(weight=v)}</wgt>\n"
+                        sweights += f" <wgt id='{_escape_id(k)}'>{lheformat.rwgt_weights.format(weight=v)}</wgt>\n"
                     sweights += "</rwgt>\n"
                 elif lheformat.weights is LHEWeightFormat.WEIGHTS and self.weights:
                     sweights = "<weights>\n"
@@ -861,7 +868,7 @@ class LHEEvent:
 
         soptional = ""
         if self.optional:
-            soptional = "\n".join(self.optional) + "\n"
+            soptional = escape("\n".join(self.optional)) + "\n"
 
         return (
             _open_xml_tag("event", self.attributes)
