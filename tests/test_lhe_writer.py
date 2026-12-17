@@ -364,3 +364,38 @@ def test_tofile_none_format_emits_no_weight_block(tmp_path):
     content = out_path.read_text()
     assert "<rwgt>" not in content
     assert "<weights>" not in content
+
+
+def test_write_special_characters():
+    """
+    Test that a file with XML special characters can be read again after writing.
+    """
+    content = """<LesHouchesEvents version="3.0">
+<header>
+<initrwgt>
+<weight id="pt &lt; 20 &amp; mu='0.5'">low pt</weight>
+</initrwgt>
+</header>
+<init>
+2212 2212 6500 6500 0 0 1 1 3 1
+1.0 0.1 1.0 1
+<generator name="gen" version="1">pt &gt; 20 &amp; |eta| &lt; 2.5</generator>
+</init>
+<event>
+1 1 1.0 91.0 0.0078 0.118
+11 1 0 0 0 0 0.0 0.0 1.0 1.0 0.0 0.0 9.0
+# dR &lt; 0.4 &amp; pt &gt; 20
+<rwgt>
+<wgt id="pt &lt; 20 &amp; mu='0.5'">2.0</wgt>
+</rwgt>
+</event>
+</LesHouchesEvents>"""
+    first = pylhe.LHEFile.fromstring(content, generator=False)
+    assert first.init.generators[0].description == "pt > 20 & |eta| < 2.5"
+    assert first.events[0].optional == ["# dR < 0.4 & pt > 20"]
+    assert first.events[0].weights == {"pt < 20 & mu='0.5'": 2.0}
+
+    second = pylhe.LHEFile.fromstring(first.tolhe(), generator=False)
+    assert second.init == first.init
+    assert second.header == first.header
+    assert second.events == first.events

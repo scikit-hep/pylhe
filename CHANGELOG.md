@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `LHEXMLFormat.rwgt_weights` to set the precision of weights
 
+### Fixed
+
+- Escape `&`, `<` and `>` in generator descriptions, weight ids and event comments when writing LHE XML
+
 ## [2.1.0] - 2026-09-29
 
 ### Added
