@@ -124,6 +124,7 @@ class LHEXMLFormat:
     particle: str = "{id:5d} {status:3d} {mother1:3d} {mother2:3d} {color1:3d} {color2:3d} {px: 15.8e} {py: 15.8e} {pz: 15.8e} {e: 15.8e} {m: 15.8e} {lifetime: 10.4e} {spin: 10.4e}"
     initinfo: str = " {beamA: 6d} {beamB: 6d} {energyA: 14.7e} {energyB: 14.7e} {PDFgroupA: 5d} {PDFgroupB: 5d} {PDFsetA: 5d} {PDFsetB: 5d} {weightingStrategy: 5d} {numProcesses: 5d}"
     procinfo: str = "{xSection: 14.7e} {error: 14.7e} {unitWeight: 14.7e} {procId: 5d}"
+    rwgt_weights: str = "{weight: 11.4e}"
 
 
 class LHEHDF5Version(enum.Enum):
@@ -840,12 +841,12 @@ class LHEEvent:
                 if lheformat.weights is LHEWeightFormat.RWGT and self.weights:
                     sweights = "<rwgt>\n"
                     for k, v in self.weights.items():
-                        sweights += f" <wgt id='{k}'>{v:11.4e}</wgt>\n"
+                        sweights += f" <wgt id='{k}'>{lheformat.rwgt_weights.format(weight=v)}</wgt>\n"
                     sweights += "</rwgt>\n"
                 elif lheformat.weights is LHEWeightFormat.WEIGHTS and self.weights:
                     sweights = "<weights>\n"
                     for v in self.weights.values():
-                        sweights += f"{v:11.4e}\n"
+                        sweights += f"{lheformat.rwgt_weights.format(weight=v)}\n"
                     sweights += "</weights>\n"
 
                 if self.scales:
