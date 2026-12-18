@@ -981,7 +981,7 @@ class LHEEvent:
                 label = f'<<table border="0" cellspacing="0" cellborder="0"><tr><td>{texlbl}</td></tr></table>>'
             _graph.node(str(i), label=label, texlbl=texlbl)
         for i, p in enumerate(self.particles):
-            for mother_idx in self.mother_indices(p):
+            for mother_idx in dict.fromkeys(self.mother_indices(p)):
                 _graph.edge(str(mother_idx), str(i))
         return _graph
 
