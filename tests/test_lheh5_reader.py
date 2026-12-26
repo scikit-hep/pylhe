@@ -67,6 +67,34 @@ def test_read_iter_events_reads_nominal_weight_and_particles():
     assert second_event.particles[2].m == pytest.approx(125.0)
 
 
+@pytest.mark.parametrize(
+    ("weight_columns", "variations"),
+    [
+        (["weight"], {}),
+        (["weight", "1001"], {"1001": 3.5}),
+        (["NOMINAL", "weight"], {"weight": 3.5}),
+    ],
+)
+def test_nominal_weight_is_separate_from_variations(
+    tmp_path, weight_columns, variations
+):
+    with h5py.File(tmp_path / "weights.hdf5", "w") as h5:
+        events = h5.create_dataset(
+            "events", data=[[1, 0, 0, 2.5, *variations.values()]]
+        )
+        events.attrs["properties"] = ["pid", "start", "nparticles", *weight_columns]
+        h5.create_dataset("particles", shape=(0, 13), dtype="f8")
+        header = read_header(h5)
+        event = next(read_iter_events(h5))
+
+    assert event.eventinfo.weight == 2.5
+    assert event.weights == variations
+    if variations:
+        assert header.initrwgt.list_weights_ids() == list(variations)
+    else:
+        assert header is None
+
+
 def test_count_events_matches_hdf5_events_dataset_length():
     path = skhep_testdata.data_path("pylhe-testfile-sherpa.hdf5")
 
