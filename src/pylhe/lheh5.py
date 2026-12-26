@@ -418,8 +418,8 @@ def read_iter_events(file: h5py.File) -> Iterator[pylhe.LHEEvent]:
                     weight=_row_float(
                         event_row,
                         event_columns,
-                        "weight",
                         "NOMINAL",
+                        "weight",
                         default=0.0,
                     ),
                     scale=_row_float(
