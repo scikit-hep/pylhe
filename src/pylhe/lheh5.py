@@ -374,19 +374,11 @@ def count_events(file: h5py.File) -> int:
     return len(events)
 
 
-def _event_column_indices(events: h5py.Dataset) -> dict[str, int]:
-    columns = _column_indices(events, default=_EVENT_COLUMNS)
-    # In v1 the nominal column was called "weight". In v2 that can be a variation.
-    if "NOMINAL" not in columns and "weight" in columns:
-        columns["NOMINAL"] = columns.pop("weight")
-    return columns
-
-
 def read_iter_events(file: h5py.File) -> Iterator[pylhe.LHEEvent]:
     """Read events from an HDF5 file in LHEH5 format."""
     events = file["events"]
     particles = file["particles"]
-    event_columns = _event_column_indices(events)
+    event_columns = _column_indices(events, default=_EVENT_COLUMNS)
     particle_columns = _column_indices(particles, default=_PARTICLE_COLUMNS)
 
     batch_size = events.chunks[0] if events.chunks else 8192
@@ -427,6 +419,7 @@ def read_iter_events(file: h5py.File) -> Iterator[pylhe.LHEEvent]:
                         event_row,
                         event_columns,
                         "NOMINAL",
+                        "weight",
                         default=0.0,
                     ),
                     scale=_row_float(
@@ -468,7 +461,7 @@ def _weight_columns(event_columns: dict[str, int]) -> list[str]:
 def read_header(file: h5py.File) -> pylhe.LHEHeader | None:
     """Read the header from an HDF5 file in to LHEH5 format."""
     events = file["events"]
-    event_columns = _event_column_indices(events)
+    event_columns = _column_indices(events, default=_EVENT_COLUMNS)
     # Construct LHEInitRWGT using the weight names/ids
     weightnames = _weight_columns(event_columns)
 

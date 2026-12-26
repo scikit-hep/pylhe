@@ -197,7 +197,7 @@ def _make_lhe() -> pylhe.LesHouchesEvents:
     )
 
 
-def _make_weighted_lhe() -> pylhe.LesHouchesEvents:
+def _make_weighted_lhe(first_weight_id: str = "1001") -> pylhe.LesHouchesEvents:
     lhe = _make_lhe()
     lhe.header = pylhe.LHEHeader(
         initrwgt=pylhe.LHEInitRWGT(
@@ -207,7 +207,7 @@ def _make_weighted_lhe() -> pylhe.LesHouchesEvents:
                     combine="envelope",
                     weights=[
                         pylhe.LHEInitRWGTWeight(
-                            id="1001",
+                            id=first_weight_id,
                             name="muR=0.5 muF=0.5",
                         ),
                         pylhe.LHEInitRWGTWeight(
@@ -225,8 +225,8 @@ def _make_weighted_lhe() -> pylhe.LesHouchesEvents:
     )
 
     events = list(lhe.events)
-    events[0].weights = {"1001": 2.25, "1002": 2.5, "pdf1": 2.75}
-    events[1].weights = {"1001": 3.25, "1002": 3.5, "pdf1": 3.75}
+    events[0].weights = {first_weight_id: 2.25, "1002": 2.5, "pdf1": 2.75}
+    events[1].weights = {first_weight_id: 3.25, "1002": 3.5, "pdf1": 3.75}
 
     return lhe
 
@@ -330,8 +330,9 @@ def test_lheh5_write_generators_creates_empty_generators_dataset(tmp_path):
         assert _column_names(h5["generators"]) == pylhe.lheh5._GENERATOR_COLUMNS
 
 
-def test_lheh5_write_roundtrip_preserves_declared_weights(tmp_path):
-    lhe = _make_weighted_lhe()
+@pytest.mark.parametrize("first_weight_id", ["1001", "weight"])
+def test_lheh5_write_roundtrip_preserves_declared_weights(tmp_path, first_weight_id):
+    lhe = _make_weighted_lhe(first_weight_id)
     source_events = list(lhe.events)
     weight_ids = lhe.header.initrwgt.list_weights_ids()
     path = tmp_path / "weighted-roundtrip.hdf5"
