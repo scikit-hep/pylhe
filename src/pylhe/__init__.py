@@ -989,15 +989,26 @@ class LHEEvent:
         """
         Return the positional indices of the particle's mothers in ``self.particles``.
 
-        The LHE ``mother1``/``mother2`` fields are 1-based; absent mothers (0) are dropped.
+        Per the LHEF specification, ``mother1`` and ``mother2`` are 1-based indices
+        defining the inclusive range of mothers (with 0 meaning absent).
         """
-        idxs = [particle.mother1 - 1, particle.mother2 - 1]
+        m1 = particle.mother1
+        m2 = particle.mother2
+        raw_idxs: Iterable[int]
+        if m1 > 0 and m2 > 0:
+            raw_idxs = range(m1 - 1, m2) if m1 <= m2 else (m1 - 1, m2 - 1)
+        elif m1 > 0:
+            raw_idxs = (m1 - 1,)
+        elif m2 > 0:
+            raw_idxs = (m2 - 1,)
+        else:
+            return []
+
         out: list[int] = []
-        for idx in idxs:
-            if idx < 0:
-                continue
-            if idx >= len(self.particles):
-                err = f"Mother index {idx + 1} out of range for event with {len(self.particles)} particles."
+        n_particles = len(self.particles)
+        for idx in raw_idxs:
+            if idx >= n_particles:
+                err = f"Mother index {idx + 1} out of range for event with {n_particles} particles."
                 raise IndexError(err)
             out.append(idx)
         return out

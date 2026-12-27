@@ -5,6 +5,7 @@ import skhep_testdata
 
 from pylhe import (
     LesHouchesEvents,
+    LHEEvent,
     LHEEventInfo,
     LHEFile,
     LHEGenerator,
@@ -305,3 +306,69 @@ def test_LHEInitInfo_backwards_compatibility():
     assert lheii.PDFsetB == 21101
     assert lheii.weightingStrategy == 2
     assert lheii.numProcesses == 2
+
+
+def _make_particle(pid: int, mother1: int, mother2: int) -> LHEParticle:
+    return LHEParticle(
+        id=pid,
+        status=1,
+        mother1=mother1,
+        mother2=mother2,
+        color1=0,
+        color2=0,
+        px=0.0,
+        py=0.0,
+        pz=1.0,
+        e=1.0,
+        m=0.0,
+        lifetime=0.0,
+        spin=9.0,
+    )
+
+
+def test_LHEEvent_mother_indices_range_semantics():
+    """Test LHEF inclusive mother1..mother2 range semantics and deduplication."""
+    eventinfo = LHEEventInfo(
+        nparticles=6, pid=1, weight=1.0, scale=91.2, aqed=0.01, aqcd=0.11
+    )
+    particles = [
+        _make_particle(11, 0, 0),  # 0: incoming beam, no mothers
+        _make_particle(-11, 0, 0),  # 1: incoming beam, no mothers
+        _make_particle(23, 1, 2),  # 2: two mothers [0, 1]
+        _make_particle(13, 3, 3),  # 3: single resonance mother [2] (not [2, 2])
+        _make_particle(21, 1, 4),  # 4: multi-mother range [0, 1, 2, 3]
+        _make_particle(22, 0, 3),  # 5: single-sided mother2 [2]
+        _make_particle(22, 2, 0),  # 6: single-sided mother1 [1]
+        _make_particle(22, 4, 2),  # 7: reversed non-contiguous pair [3, 1]
+    ]
+    event = LHEEvent(eventinfo=eventinfo, particles=particles)
+
+    assert event.mother_indices(particles[0]) == []
+    assert event.mother_indices(particles[2]) == [0, 1]
+    assert event.mother_indices(particles[3]) == [2]
+    assert event.mothers(particles[3]) == [particles[2]]
+    assert event.mother_indices(particles[4]) == [0, 1, 2, 3]
+    assert event.mother_indices(particles[5]) == [2]
+    assert event.mother_indices(particles[6]) == [1]
+    assert event.mother_indices(particles[7]) == [3, 1]
+
+    # Single-mother resonance decay emits one graph edge, not a duplicate.
+    assert event.graph.source.count("2 -> 3") == 1
+
+
+def test_LHEEvent_mother_indices_range_out_of_range():
+    """Test that an out-of-range upper bound in mother1..mother2 raises IndexError."""
+    eventinfo = LHEEventInfo(
+        nparticles=2, pid=1, weight=1.0, scale=91.2, aqed=0.01, aqcd=0.11
+    )
+    particles = [
+        _make_particle(11, 0, 0),
+        _make_particle(13, 1, 3),
+    ]
+    event = LHEEvent(eventinfo=eventinfo, particles=particles)
+
+    with pytest.raises(
+        IndexError,
+        match=r"Mother index 3 out of range for event with 2 particles\.",
+    ):
+        event.mother_indices(particles[1])
